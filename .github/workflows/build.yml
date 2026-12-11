@@ -1,0 +1,2340 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+
+      - name: Generate project files
+        run: |
+          mkdir -p src/main/java/com/example/mirror src/main/resources src/main/resources/assets/mirror/lang src/main/resources/assets/mirror/textures/gui
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  maven {
+                      name = 'Fabric'
+                      url = 'https://maven.fabricmc.net/'
+                  }
+                  gradlePluginPortal()
+              }
+          }
+
+          rootProject.name = 'mirror'
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2G
+          org.gradle.parallel=true
+
+          minecraft_version=1.21.11
+          yarn_mappings=1.21.11+build.4
+          loader_version=0.18.4
+          fabric_version=0.141.3+1.21.11
+          loom_version=1.14-SNAPSHOT
+
+          mod_version=1.0.0
+          maven_group=com.example
+          archives_base_name=mirror
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'fabric-loom' version "${loom_version}"
+              id 'maven-publish'
+          }
+
+          version = project.mod_version
+          group = project.maven_group
+
+          base {
+              archivesName = project.archives_base_name
+          }
+
+          repositories {
+              maven {
+                  name = 'Fabric'
+                  url = 'https://maven.fabricmc.net/'
+              }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft "com.mojang:minecraft:${project.minecraft_version}"
+              mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+              modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+              modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+          }
+
+          processResources {
+              inputs.property "version", project.version
+
+              filesMatching("fabric.mod.json") {
+                  expand "version": project.version
+              }
+          }
+
+          java {
+              sourceCompatibility = JavaVersion.VERSION_21
+              targetCompatibility = JavaVersion.VERSION_21
+          }
+
+          tasks.withType(JavaCompile).configureEach {
+              it.options.release = 21
+              it.options.encoding = "UTF-8"
+          }
+          EOF
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "mirror",
+            "version": "${version}",
+            "name": "Mirror",
+            "description": "Зеркальный ClickGUI: AimAssist и TriggerBot с ротацией Legit/AI. Меню: Right Shift.",
+            "authors": ["Custom"],
+            "contact": {},
+            "license": "MIT",
+            "environment": "client",
+            "entrypoints": {
+              "client": [
+                "com.example.mirror.MirrorMod"
+              ]
+            },
+            "depends": {
+              "fabricloader": ">=0.16.0",
+              "minecraft": "~1.21.11",
+              "java": ">=21",
+              "fabric-api": "*"
+            }
+          }
+          EOF
+          cat > src/main/resources/assets/mirror/lang/en_us.json <<'EOF'
+          {
+            "key.mirror.gui": "Mirror menu",
+            "key.mirror.pot": "AutoPot on/off",
+            "key.mirror.shield": "AutoShield on/off",
+            "key.mirror.cart": "AutoCart launch",
+            "key.category.mirror.main": "Mirror"
+          }
+          EOF
+          cat > src/main/resources/assets/mirror/lang/ru_ru.json <<'EOF'
+          {
+            "key.mirror.gui": "Mirror: меню",
+            "key.mirror.pot": "AutoPot: вкл/выкл",
+            "key.mirror.shield": "AutoShield: вкл/выкл",
+            "key.mirror.cart": "AutoCart: запуск",
+            "key.category.mirror.main": "Mirror"
+          }
+          EOF
+          base64 -d > src/main/resources/assets/mirror/textures/gui/logo.png <<'EOF'
+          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
+          TkSuQmCC
+          EOF
+          cat > src/main/java/com/example/mirror/MirrorMod.java <<'EOF'
+          package com.example.mirror;
+
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+          import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+          import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+          import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+          import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+          import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+          import net.minecraft.client.gui.screen.TitleScreen;
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.option.KeyBinding;
+          import net.minecraft.client.util.InputUtil;
+          import net.minecraft.text.Text;
+          import net.minecraft.util.Identifier;
+          import org.lwjgl.glfw.GLFW;
+
+          /**
+           * Mirror: зеркальный ClickGUI с модулями AimAssist и TriggerBot.
+           * Открыть/закрыть меню: Right Shift (или команда .gui). Перебинд: .bind gui <клавиша>
+           */
+          public class MirrorMod implements ClientModInitializer {
+
+              static boolean learning = true;
+
+              private static KeyBinding guiKey;
+              private static KeyBinding potKey;
+              private static KeyBinding shieldKey;
+              private static KeyBinding cartKey;
+              private static boolean pendingOpen = false;
+              private static boolean greeted = false;
+              private static int saveTimer = 0;
+
+              @Override
+              public void onInitializeClient() {
+                  Config.load();
+                  learning = Config.b("learning", true);
+                  AimModule.load();
+                  TriggerModule.load();
+                  AirModule.load();
+                  InvisModule.load();
+                  EspModule.load();
+                  PotModule.load();
+                  ShieldModule.load();
+                  CartModule.load();
+                  OptimizeModule.load();
+                  SprintModule.load();
+                  PearlModule.load();
+                  MirrorScreen.loadPositions();
+
+                  KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("mirror", "main"));
+                  guiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.mirror.gui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, category));
+                  potKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.mirror.pot", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, category));
+                  shieldKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.mirror.shield", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, category));
+                  cartKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.mirror.cart", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
+
+                  ClientTickEvents.END_CLIENT_TICK.register(MirrorMod::tick);
+                  ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleCommand(message));
+                  ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> saveAll());
+                  ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+                      if (screen instanceof TitleScreen) {
+                          TitleLogo.opened();
+                          ScreenEvents.afterRender(screen).register((scr, ctx, mouseX, mouseY, tickDelta) ->
+                                  TitleLogo.draw(ctx, scr.width, scr.height));
+                      }
+                  });
+                  HudRenderCallback.EVENT.register((ctx, counter) -> {
+                      OptimizeModule.frame();
+                      AimModule.frame();
+                      EspModule.render(ctx, counter.getTickProgress(false));
+                  });
+              }
+
+              private static void tick(MinecraftClient client) {
+                  while (guiKey.wasPressed()) {
+                      if (client.currentScreen == null && client.player != null) {
+                          client.setScreen(new MirrorScreen());
+                      }
+                  }
+                  while (potKey.wasPressed()) {
+                      if (client.currentScreen == null && client.player != null) {
+                          PotModule.setEnabled(client, !PotModule.enabled);
+                      }
+                  }
+                  while (shieldKey.wasPressed()) {
+                      if (client.currentScreen == null && client.player != null) {
+                          ShieldModule.setEnabled(client, !ShieldModule.enabled);
+                      }
+                  }
+                  while (cartKey.wasPressed()) {
+                      if (client.currentScreen == null && client.player != null) {
+                          CartModule.requestFire();
+                      }
+                  }
+                  if (pendingOpen && client.currentScreen == null && client.player != null) {
+                      pendingOpen = false;
+                      client.setScreen(new MirrorScreen());
+                  }
+                  if (client.player != null && !greeted) {
+                      greeted = true;
+                      feedback(client, "§7[Mirror] Меню: §fRight Shift §7или §f.gui §7| бинд: §f.bind gui <клавиша>");
+                  }
+                  OptimizeModule.tick(client);
+                  try {
+                      AimModule.tick(client);
+                      TriggerModule.tick(client);
+                      AirModule.tick(client);
+                      InvisModule.tick(client);
+                      PotModule.tick(client);
+                      ShieldModule.tick(client);
+                      CartModule.tick(client);
+                      SprintModule.tick(client);
+                      PearlModule.tick(client);
+                      Binds.tick(client);
+                  } catch (RuntimeException ignored) {
+                      // модуль не должен ронять игру
+                  }
+                  if (++saveTimer >= 600) {
+                      saveTimer = 0;
+                      if (Config.isDirty()) {
+                          saveAll();
+                      }
+                  }
+              }
+
+              static void saveAll() {
+                  Config.put("learning", learning);
+                  AimModule.store();
+                  TriggerModule.store();
+                  AirModule.store();
+                  InvisModule.store();
+                  EspModule.store();
+                  PotModule.store();
+                  ShieldModule.store();
+                  CartModule.store();
+                  OptimizeModule.store();
+                  SprintModule.store();
+                  PearlModule.store();
+                  MirrorScreen.storePositions();
+                  Config.save();
+              }
+
+              // ================= Команды =================
+
+              private static final String RU_LAYOUT = "йцукенгшщзфывапролдячсмить";
+              private static final String EN_LAYOUT = "qwertyuiopasdfghjklzxcvbnm";
+
+              private static boolean handleCommand(String message) {
+                  String[] args = message.trim().split("\\s+");
+                  MinecraftClient client = MinecraftClient.getInstance();
+                  if (args.length >= 1 && args[0].equalsIgnoreCase(".gui")) {
+                      pendingOpen = true; // чат закроется после отправки — открываем в тике
+                      return true;
+                  }
+                  if (args.length >= 1 && args[0].equalsIgnoreCase(".mirror")) {
+                      String sub = args.length >= 2 ? args[1].toLowerCase() : "";
+                      String val = args.length >= 3 ? args[2].toLowerCase() : "";
+                      boolean on = val.equals("on") || val.equals("1") || val.equals("вкл");
+                      boolean off = val.equals("off") || val.equals("0") || val.equals("выкл");
+                      if (sub.equals("aim") && (on || off)) {
+                          AimModule.enabled = on;
+                          feedback(client, "§7[Mirror] AimAssist: " + (on ? "§aВКЛ" : "§cВЫКЛ"));
+                      } else if (sub.equals("trigger") && (on || off)) {
+                          TriggerModule.enabled = on;
+                          feedback(client, "§7[Mirror] TriggerBot: " + (on ? "§aВКЛ" : "§cВЫКЛ"));
+                      } else if (sub.equals("air") && (on || off)) {
+                          AirModule.enabled = on;
+                          feedback(client, "§7[Mirror] AirStack: " + (on ? "§aВКЛ" : "§cВЫКЛ"));
+                      } else if (sub.equals("invis") && (on || off)) {
+                          InvisModule.enabled = on;
+                          Config.touch();
+                          feedback(client, "§7[Mirror] Видеть невидимок: " + (on ? "§aВКЛ" : "§cВЫКЛ"));
+                      } else if (sub.equals("esp") && (on || off)) {
+                          EspModule.enabled = on;
+                          Config.touch();
+                          feedback(client, "§7[Mirror] Target ESP: " + (on ? "§aВКЛ" : "§cВЫКЛ"));
+                      } else if (sub.equals("pot") && (on || off)) {
+                          PotModule.setEnabled(client, on);
+                      } else if (sub.equals("shield") && (on || off)) {
+                          ShieldModule.setEnabled(client, on);
+                      } else if (sub.equals("cart") && (on || off)) {
+                          CartModule.setEnabled(client, on);
+                      } else if (sub.equals("cart") && val.equals("go")) {
+                          CartModule.requestFire();
+                      } else if (sub.equals("reset")) {
+                          AimModule.resetProfile();
+                          TriggerModule.resetProfile();
+                          feedback(client, "§7[Mirror] Обученные профили сброшены");
+                      } else {
+                          feedback(client, "§7[Mirror] §f.gui §7| §f.mirror aim on/off §7| §f.mirror trigger on/off §7| §f.mirror air on/off §7| §f.mirror invis on/off §7| §f.mirror esp/pot/shield/cart on/off §7| §f.mirror cart go §7| §f.mirror reset §7| §f.bind gui <клавиша>");
+                      }
+                      return true;
+                  }
+                  KeyBinding bindTarget = null;
+                  if (args.length >= 2 && args[0].equalsIgnoreCase(".bind")) {
+                      switch (args[1].toLowerCase()) {
+                          case "gui" -> bindTarget = guiKey;
+                          case "pot" -> bindTarget = potKey;
+                          case "shield", "axe" -> bindTarget = shieldKey;
+                          case "cart" -> bindTarget = cartKey;
+                          default -> { }
+                      }
+                  }
+                  if (bindTarget == null) {
+                      return false; // чужие команды не трогаем
+                  }
+                  if (args.length < 3) {
+                      feedback(client, "§7[Mirror] Использование: §f.bind gui|pot|shield|cart <клавиша>");
+                      return true;
+                  }
+                  StringBuilder sb = new StringBuilder();
+                  for (int a = 2; a < args.length; a++) {
+                      sb.append(a > 2 ? "." : "").append(args[a]);
+                  }
+                  String raw = sb.toString().replace("\"", "").replace("'", "").replace("“", "")
+                          .replace("”", "").toLowerCase();
+                  InputUtil.Key key = parseKey(raw);
+                  if (key == null) {
+                      feedback(client, "§7[Mirror] §cНеизвестная клавиша: §f" + raw
+                              + " §7(примеры: rshift, f6, ctrl, alt, mouse4, insert)");
+                      return true;
+                  }
+                  bindTarget.setBoundKey(key);
+                  KeyBinding.updateKeysByCode();
+                  client.options.write();
+                  feedback(client, "§7[Mirror] Клавиша " + args[1].toLowerCase() + ": §a" + bindTarget.getBoundKeyLocalizedText().getString());
+                  return true;
+              }
+
+              private static InputUtil.Key parseKey(String raw) {
+                  if (raw.isEmpty()) {
+                      return null;
+                  }
+                  if (raw.equals("none") || raw.equals("unbind")) {
+                      return InputUtil.UNKNOWN_KEY;
+                  }
+                  if (raw.length() == 1) {
+                      int idx = RU_LAYOUT.indexOf(raw.charAt(0));
+                      if (idx >= 0) {
+                          raw = String.valueOf(EN_LAYOUT.charAt(idx));
+                      }
+                  }
+                  String mouse = null;
+                  switch (raw) {
+                      case "mouse1", "lmb", "leftmouse" -> mouse = "left";
+                      case "mouse2", "rmb", "rightmouse" -> mouse = "right";
+                      case "mouse3", "mmb", "middlemouse", "mouse.middle" -> mouse = "middle";
+                      case "mouse4", "mouse.4" -> mouse = "4";
+                      case "mouse5", "mouse.5" -> mouse = "5";
+                      default -> { }
+                  }
+                  try {
+                      if (mouse != null) {
+                          return InputUtil.fromTranslationKey("key.mouse." + mouse);
+                      }
+                      String name = switch (raw) {
+                          case "shift", "lshift" -> "left.shift";
+                          case "rshift", "r_shift", "right_shift" -> "right.shift";
+                          case "ctrl", "control", "lctrl" -> "left.control";
+                          case "rctrl" -> "right.control";
+                          case "alt", "lalt" -> "left.alt";
+                          case "ralt" -> "right.alt";
+                          case "caps", "capslock" -> "caps.lock";
+                          case "esc" -> "escape";
+                          case "return" -> "enter";
+                          case "del" -> "delete";
+                          case "ins" -> "insert";
+                          case "pgup" -> "page.up";
+                          case "pgdn" -> "page.down";
+                          case "grave", "tilde", "ё" -> "grave.accent";
+                          default -> raw;
+                      };
+                      if (name.startsWith("numpad")) {
+                          name = "keypad." + name.substring(6);
+                      }
+                      return InputUtil.fromTranslationKey("key.keyboard." + name);
+                  } catch (RuntimeException e) {
+                      return null;
+                  }
+              }
+
+              private static void feedback(MinecraftClient client, String text) {
+                  if (client.player != null) {
+                      client.player.sendMessage(Text.literal(text), false);
+                  }
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/Config.java <<'EOF'
+          package com.example.mirror;
+
+          import net.fabricmc.loader.api.FabricLoader;
+
+          import java.io.InputStream;
+          import java.io.OutputStream;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.util.Properties;
+
+          /** Один файл настроек config/mirror.properties: настройки модулей, позиции панелей и обученные профили. */
+          final class Config {
+              private static final Properties P = new Properties();
+              private static boolean dirty = false;
+
+              private Config() { }
+
+              private static Path path() {
+                  return FabricLoader.getInstance().getConfigDir().resolve("mirror.properties");
+              }
+
+              static void load() {
+                  try {
+                      Path p = path();
+                      if (Files.exists(p)) {
+                          try (InputStream in = Files.newInputStream(p)) {
+                              P.load(in);
+                          }
+                      }
+                  } catch (Exception ignored) {
+                      // повреждённый файл — остаются значения по умолчанию
+                  }
+              }
+
+              static void save() {
+                  dirty = false;
+                  try (OutputStream out = Files.newOutputStream(path())) {
+                      P.store(out, "Mirror");
+                  } catch (Exception ignored) {
+                      // не критично
+                  }
+              }
+
+              static void touch() {
+                  dirty = true;
+              }
+
+              static boolean isDirty() {
+                  return dirty;
+              }
+
+              static void put(String key, Object value) {
+                  P.setProperty(key, String.valueOf(value));
+              }
+
+              static String s(String key, String def) {
+                  return P.getProperty(key, def);
+              }
+
+              static float f(String key, float def) {
+                  try {
+                      return Float.parseFloat(P.getProperty(key, String.valueOf(def)));
+                  } catch (RuntimeException e) {
+                      return def;
+                  }
+              }
+
+              static int i(String key, int def) {
+                  try {
+                      return Integer.parseInt(P.getProperty(key, String.valueOf(def)));
+                  } catch (RuntimeException e) {
+                      return def;
+                  }
+              }
+
+              static boolean b(String key, boolean def) {
+                  return Boolean.parseBoolean(P.getProperty(key, String.valueOf(def)));
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/Rotation.java <<'EOF'
+          package com.example.mirror;
+
+          /** Режим «ротации» (как модуль двигает прицел / выбирает момент удара). */
+          enum Rotation {
+              LEGIT("Legit"),
+              AI("AI");
+
+              final String label;
+
+              Rotation(String label) {
+                  this.label = label;
+              }
+
+              Rotation next() {
+                  return values()[(ordinal() + 1) % values().length];
+              }
+
+              static Rotation of(String name, Rotation fallback) {
+                  try {
+                      return valueOf(name.trim().toUpperCase());
+                  } catch (RuntimeException e) {
+                      return fallback;
+                  }
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/AimModule.java <<'EOF'
+          package com.example.mirror;
+
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.network.ClientPlayerEntity;
+          import net.minecraft.entity.player.PlayerEntity;
+          import net.minecraft.util.math.MathHelper;
+          import net.minecraft.util.math.Vec3d;
+
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.Random;
+
+          /**
+           * AimAssist. Подтягивает прицел к ближайшему к нему игроку, пока ты двигаешь мышь или бьёшь.
+           *
+           * Ротация LEGIT: человекоподобное движение без обучения — плавное сглаживание, случайная реакция на новую цель,
+           *   случайная точка на теле, лёгкая «дрожь руки».
+           * Ротация AI: движение по профилю, который мод набрал из ТВОИХ собственных наводок (скорость, форма разгона и
+           *   торможения, дрожь). Пока образцов меньше MIN_SAMPLES — осторожные значения по умолчанию.
+           *
+           * FOV — полный угол конуса вокруг прицела (45..360; 360 = цели со всех сторон). Скорость 10..100 задаёт
+           * потолок и силу подтяжки. Дистанция — дальше этой цели не берутся.
+           */
+          final class AimModule {
+              private AimModule() { }
+
+              static boolean enabled = false;
+              static boolean requireInput = true;
+              static Rotation rotation = Rotation.LEGIT;
+              static float fov = 90.0f;      // 45..360
+              static float speed = 40.0f;    // 10..100
+              static float range = 6.0f;     // 2..12 блоков
+
+              // ===== Профиль AI =====
+              private static final int MIN_SAMPLES = 5;
+              private static final int BINS = 8;
+              private static final float[] DEFAULT_SHAPE = {0.3f, 0.6f, 0.9f, 1.0f, 0.9f, 0.7f, 0.5f, 0.3f};
+              static int samples = 0;
+              static float gain = 0.25f;
+              static float peak = 6.0f;
+              static float jitter = 0.05f;
+              private static final float[] shape = DEFAULT_SHAPE.clone();
+
+              private static final Random RNG = new Random();
+
+              // состояние между тиками
+              private static boolean havePrev = false;
+              private static float lastYaw = 0.0f;
+              private static float lastPitch = 0.0f;
+              private static double prevErr = -1.0;
+              private static PlayerEntity prevTarget = null;
+              private static int tickCounter = 0;
+              private static int lastMoveTick = -100;
+
+              // сегмент «твоя наводка на цель» для обучения
+              private static boolean segActive = false;
+              private static double segStartErr = 0.0;
+              private static int segLow = 0;
+              private static final List<Float> segSpeeds = new ArrayList<>();
+
+              // помощь
+              private static boolean assistingLast = false;
+              private static double assistE0 = 1.0;
+              private static int delay = 0;
+              private static Vec3d legitOff = Vec3d.ZERO;
+              private static double phase1 = 0.0;
+              private static double phase2 = 0.0;
+
+              // Плавность: подтяжка считается раз в тик, но применяется по кадрам (как движение мыши), со сглаженной скоростью.
+              private static final float SMOOTH = 0.30f;     // инерция скорости: меньше — мягче разгон и торможение
+              private static float velY = 0.0f;
+              private static float velP = 0.0f;
+              private static float pendY = 0.0f;             // сколько градусов надо провернуть за этот тик
+              private static float pendP = 0.0f;
+              private static float doneY = 0.0f;             // сколько уже провернули кадрами с начала тика
+              private static float doneP = 0.0f;
+              private static long lastFrameNs = 0L;
+
+              // ================= Цикл =================
+
+              static void tick(MinecraftClient client) {
+                  ClientPlayerEntity player = client.player;
+                  if (player == null || client.world == null) {
+                      resetTracking();
+                      return;
+                  }
+                  tickCounter++;
+                  float yaw = player.getYaw();
+                  float pitch = player.getPitch();
+                  if (!havePrev) {
+                      lastYaw = yaw;
+                      lastPitch = pitch;
+                      havePrev = true;
+                      return;
+                  }
+                  // Сдвиг камеры с прошлого тика — только твоя мышь (после нашей подтяжки lastYaw/lastPitch перезаписываются).
+                  float dY = MathHelper.wrapDegrees(yaw - lastYaw) - doneY;
+                  float dP = pitch - lastPitch - doneP;
+                  doneY = 0.0f;
+                  doneP = 0.0f;
+                  pendY = 0.0f;
+                  pendP = 0.0f;
+                  float userSpeed = (float) Math.sqrt(dY * dY + dP * dP);
+                  if (userSpeed > 0.15f) {
+                      lastMoveTick = tickCounter;
+                  }
+
+                  boolean idle = client.currentScreen != null || !player.isAlive() || player.isSpectator();
+                  PlayerEntity target = idle ? null : pick(client, player);
+                  if (target != prevTarget) {
+                      endSegment(false);
+                      prevErr = -1.0;
+                      assistingLast = false;
+                      if (target != null) {
+                          newTarget();
+                      }
+                  }
+                  prevTarget = target;
+                  if (target == null) {
+                      lastYaw = yaw;
+                      lastPitch = pitch;
+                      assistingLast = false;
+                      prevErr = -1.0;
+                      velY = 0.0f;
+                      velP = 0.0f;
+                      return;
+                  }
+
+                  Vec3d center = center(target);
+                  double errC = angleErr(player, center);
+                  if (MirrorMod.learning) {
+                      learn(userSpeed, errC);
+                  }
+
+                  boolean assisting = false;
+                  if (enabled) {
+                      Vec3d point = rotation == Rotation.LEGIT ? center.add(legitOff) : center;
+                      double errA = angleErr(player, point);
+                      double dist = player.getEyePos().distanceTo(center);
+                      boolean userActive = !requireInput || client.options.attackKey.isPressed()
+                              || (tickCounter - lastMoveTick) <= 3;
+                      if (userActive && dist <= range && errA <= fov / 2.0 && errA >= 0.3) {
+                          assisting = true;
+                          if (!assistingLast) {
+                              assistE0 = Math.max(errA, 1.0);
+                              delay = rotation == Rotation.LEGIT ? 2 + RNG.nextInt(4) : 1 + RNG.nextInt(2);
+                          }
+                          if (delay > 0) {
+                              delay--;
+                          } else if (rotation == Rotation.LEGIT) {
+                              assistLegit(player, point);
+                          } else {
+                              assistAi(player, point, errA);
+                          }
+                      }
+                  }
+                  assistingLast = assisting;
+                  if (!assisting) {
+                      velY = 0.0f;
+                      velP = 0.0f;
+                  }
+
+                  // Ошибка ПОСЛЕ нашей подтяжки: в следующем тике считаем, что сделал именно ты.
+                  lastYaw = player.getYaw();
+                  lastPitch = player.getPitch();
+                  prevErr = assisting ? angleErr(player, center) : errC;
+              }
+
+              /** Текущая цель AimAssist (для Target ESP). */
+              static PlayerEntity target() {
+                  return prevTarget;
+              }
+
+              private static void newTarget() {
+                  legitOff = new Vec3d((RNG.nextDouble() - 0.5) * 0.2, -0.05 - RNG.nextDouble() * 0.35, (RNG.nextDouble() - 0.5) * 0.2);
+                  phase1 = RNG.nextDouble() * 6.28;
+                  phase2 = RNG.nextDouble() * 6.28;
+              }
+
+              // ================= Движение прицела =================
+
+              private static float[] diffs(ClientPlayerEntity player, Vec3d point) {
+                  Vec3d eyes = player.getEyePos();
+                  double dx = point.x - eyes.x;
+                  double dy = point.y - eyes.y;
+                  double dz = point.z - eyes.z;
+                  double horiz = Math.sqrt(dx * dx + dz * dz);
+                  float targetYaw = (float) (MathHelper.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0f;
+                  float targetPitch = (float) (-(MathHelper.atan2(dy, horiz) * (180.0 / Math.PI)));
+                  return new float[]{MathHelper.wrapDegrees(targetYaw - player.getYaw()), targetPitch - player.getPitch()};
+              }
+
+              /** Ставит целевую скорость на этот тик; реальная скорость к ней приближается плавно (без рывков). */
+              private static void queue(float wantY, float wantP) {
+                  velY += (wantY - velY) * SMOOTH;
+                  velP += (wantP - velP) * SMOOTH;
+                  pendY = velY;
+                  pendP = velP;
+              }
+
+              /** Вызывается каждый кадр: применяет часть тикового шага по времени кадра, как обычное движение мыши. */
+              static void frame() {
+                  long now = System.nanoTime();
+                  double dt = lastFrameNs == 0L ? 0.0 : (now - lastFrameNs) / 1.0e9;
+                  lastFrameNs = now;
+                  MinecraftClient mc = MinecraftClient.getInstance();
+                  ClientPlayerEntity player = mc.player;
+                  if (!enabled || player == null || mc.currentScreen != null || dt <= 0.0 || dt > 0.2) {
+                      return;
+                  }
+                  if (pendY == 0.0f && pendP == 0.0f) {
+                      return;
+                  }
+                  float frac = (float) Math.min(1.0, dt / 0.05);
+                  float ay = take(pendY, doneY, frac);
+                  float ap = take(pendP, doneP, frac);
+                  if (ay == 0.0f && ap == 0.0f) {
+                      return;
+                  }
+                  doneY += ay;
+                  doneP += ap;
+                  player.changeLookDirection(ay / 0.15, ap / 0.15);
+              }
+
+              /** Кусок шага за кадр, не выходя за общий шаг тика. */
+              private static float take(float total, float done, float frac) {
+                  float part = total * frac;
+                  float left = total - done;
+                  if (total >= 0.0f) {
+                      return Math.max(0.0f, Math.min(part, left));
+                  }
+                  return Math.min(0.0f, Math.max(part, left));
+              }
+
+              private static void assistLegit(ClientPlayerEntity player, Vec3d point) {
+                  float[] d = diffs(player, point);
+                  float len = (float) Math.sqrt(d[0] * d[0] + d[1] * d[1]);
+                  if (len < 0.05f) {
+                      return;
+                  }
+                  float maxStep = speed * 0.12f;                       // 10 -> 1.2°/тик, 100 -> 12°/тик
+                  float k = 0.08f + speed / 100.0f * 0.24f;
+                  float step = Math.min(Math.min(len * k, maxStep), len * 0.8f);
+                  float damp = Math.min(1.0f, len / 6.0f);
+                  double t = tickCounter;
+                  float nY = (float) (Math.sin(t * 0.21 + phase1) * 0.6 + Math.sin(t * 0.47 + phase2) * 0.4) * 0.06f * damp;
+                  float nP = (float) (Math.sin(t * 0.17 + phase2) * 0.6 + Math.sin(t * 0.41 + phase1) * 0.4) * 0.05f * damp;
+                  queue(d[0] / len * step + nY, d[1] / len * step + nP);
+              }
+
+              private static void assistAi(ClientPlayerEntity player, Vec3d point, double err) {
+                  float[] d = diffs(player, point);
+                  float len = (float) Math.sqrt(d[0] * d[0] + d[1] * d[1]);
+                  if (len < 0.05f) {
+                      return;
+                  }
+                  boolean trained = samples >= MIN_SAMPLES;
+                  float g = trained ? gain : 0.2f;
+                  float pk = trained ? peak : 4.0f;
+                  float mult = speed / 50.0f;                          // 50 = ровно твоя скорость, 100 = вдвое быстрее
+
+                  double progress = MathHelper.clamp(1.0 - err / assistE0, 0.0, 0.999);
+                  float f = 1.0f;
+                  if (trained) {
+                      float avg = 0.0f;
+                      for (float s : shape) {
+                          avg += s;
+                      }
+                      avg /= BINS;
+                      f = MathHelper.clamp(shape[(int) (progress * BINS)] / Math.max(0.05f, avg), 0.3f, 2.0f);
+                  }
+                  float step = Math.min(Math.min(len * g * mult * f, pk * mult), len * 0.9f);
+                  float amp = (trained ? Math.min(jitter, 0.08f) : 0.03f) * Math.min(mult, 1.0f) * Math.min(1.0f, len / 6.0f);
+                  double t = tickCounter;
+                  float nY = (float) Math.sin(t * 0.23 + phase1) * amp;
+                  float nP = (float) Math.sin(t * 0.19 + phase2) * amp;
+                  queue(d[0] / len * step + nY, d[1] / len * step + nP);
+              }
+
+              // ================= Обучение =================
+
+              private static void learn(float userSpeed, double err) {
+                  if (prevErr < 0.0) {
+                      return;
+                  }
+                  double approach = prevErr - err;                     // > 0: ты приближаешь прицел к цели
+                  if (!segActive) {
+                      if (approach > 0.5 && err > 3.0 && userSpeed > 0.5f) {
+                          segActive = true;
+                          segStartErr = prevErr;
+                          segLow = 0;
+                          segSpeeds.clear();
+                          segSpeeds.add(userSpeed);
+                      } else if (err < 4.0 && userSpeed < 1.0f) {
+                          jitter = ema(jitter, Math.min(userSpeed, 0.5f), 0.02f);
+                          Config.touch();
+                      }
+                      return;
+                  }
+                  segSpeeds.add(userSpeed);
+                  segLow = approach < 0.1 ? segLow + 1 : 0;
+                  if (segLow >= 2 || err < 1.5 || segSpeeds.size() > 30) {
+                      endSegment(true);
+                  }
+              }
+
+              private static void endSegment(boolean valid) {
+                  if (!segActive) {
+                      return;
+                  }
+                  segActive = false;
+                  int n = segSpeeds.size();
+                  if (!valid || n < 3 || n > 30) {
+                      segSpeeds.clear();
+                      return;
+                  }
+                  float pk = 0.0f;
+                  for (float s : segSpeeds) {
+                      pk = Math.max(pk, s);
+                  }
+                  double travel = segStartErr - Math.max(0.0, prevErr);
+                  if (travel < 4.0 || pk < 0.5f) {
+                      segSpeeds.clear();
+                      return;
+                  }
+                  float alpha = samples < MIN_SAMPLES ? 1.0f / (samples + 1) : 0.12f;
+                  gain = ema(gain, MathHelper.clamp(pk / (float) travel, 0.05f, 1.0f), alpha);
+                  peak = ema(peak, MathHelper.clamp(pk, 1.0f, 40.0f), alpha);
+                  for (int b = 0; b < BINS; b++) {
+                      int from = b * n / BINS;
+                      int to = Math.min(n, Math.max(from + 1, (b + 1) * n / BINS));
+                      float sum = 0.0f;
+                      for (int i = from; i < to; i++) {
+                          sum += segSpeeds.get(i);
+                      }
+                      shape[b] = ema(shape[b], sum / Math.max(1, to - from) / pk, alpha);
+                  }
+                  samples++;
+                  Config.touch();
+                  segSpeeds.clear();
+              }
+
+              private static float ema(float old, float value, float alpha) {
+                  return old + (value - old) * alpha;
+              }
+
+              // ================= Цели и углы =================
+
+              private static PlayerEntity pick(MinecraftClient client, ClientPlayerEntity player) {
+                  Vec3d eyes = player.getEyePos();
+                  double limitAngle = Math.max(fov / 2.0, 45.0);       // для обучения берём не меньше 45°
+                  double limitDist = Math.max(range, 8.0);
+                  PlayerEntity best = null;
+                  double bestAngle = limitAngle;
+                  for (PlayerEntity p : client.world.getPlayers()) {
+                      if (p == player || !p.isAlive() || p.isSpectator()) {
+                          continue;
+                      }
+                      Vec3d c = center(p);
+                      if (eyes.distanceTo(c) > limitDist) {
+                          continue;
+                      }
+                      double a = angleErr(player, c);
+                      if (a < bestAngle) {
+                          bestAngle = a;
+                          best = p;
+                      }
+                  }
+                  return best;
+              }
+
+              private static Vec3d center(PlayerEntity p) {
+                  return p.getEyePos().subtract(0.0, 0.25, 0.0);
+              }
+
+              private static double angleErr(ClientPlayerEntity player, Vec3d point) {
+                  Vec3d dir = point.subtract(player.getEyePos()).normalize();
+                  double dot = MathHelper.clamp(player.getRotationVec(1.0f).dotProduct(dir), -1.0, 1.0);
+                  return Math.toDegrees(Math.acos(dot));
+              }
+
+              private static void resetTracking() {
+                  havePrev = false;
+                  prevErr = -1.0;
+                  prevTarget = null;
+                  segActive = false;
+                  segSpeeds.clear();
+                  assistingLast = false;
+              }
+
+              // ================= Сохранение =================
+
+              static void resetProfile() {
+                  samples = 0;
+                  gain = 0.25f;
+                  peak = 6.0f;
+                  jitter = 0.05f;
+                  System.arraycopy(DEFAULT_SHAPE, 0, shape, 0, BINS);
+                  Config.touch();
+              }
+
+              static void load() {
+                  rotation = Rotation.of(Config.s("aim.rotation", "LEGIT"), Rotation.LEGIT);
+                  fov = MathHelper.clamp(Config.f("aim.fov", 90.0f), 45.0f, 360.0f);
+                  speed = MathHelper.clamp(Config.f("aim.speed", 40.0f), 10.0f, 100.0f);
+                  range = MathHelper.clamp(Config.f("aim.range", 6.0f), 2.0f, 12.0f);
+                  requireInput = Config.b("aim.requireInput", true);
+                  samples = Config.i("aim.samples", 0);
+                  gain = Config.f("aim.gain", 0.25f);
+                  peak = Config.f("aim.peak", 6.0f);
+                  jitter = Config.f("aim.jitter", 0.05f);
+                  String[] parts = Config.s("aim.shape", "").split(",");
+                  if (parts.length == BINS) {
+                      try {
+                          for (int i = 0; i < BINS; i++) {
+                              shape[i] = Float.parseFloat(parts[i].trim());
+                          }
+                      } catch (NumberFormatException ignored) {
+                          System.arraycopy(DEFAULT_SHAPE, 0, shape, 0, BINS);
+                      }
+                  }
+              }
+
+              static void store() {
+                  Config.put("aim.rotation", rotation.name());
+                  Config.put("aim.fov", fov);
+                  Config.put("aim.speed", speed);
+                  Config.put("aim.range", range);
+                  Config.put("aim.requireInput", requireInput);
+                  Config.put("aim.samples", samples);
+                  Config.put("aim.gain", gain);
+                  Config.put("aim.peak", peak);
+                  Config.put("aim.jitter", jitter);
+                  StringBuilder sb = new StringBuilder();
+                  for (int i = 0; i < BINS; i++) {
+                      sb.append(i > 0 ? "," : "").append(shape[i]);
+                  }
+                  Config.put("aim.shape", sb);
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/TriggerModule.java <<'EOF'
+          package com.example.mirror;
+
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.network.ClientPlayerEntity;
+          import net.minecraft.entity.Entity;
+          import net.minecraft.entity.LivingEntity;
+          import net.minecraft.entity.player.PlayerEntity;
+          import net.minecraft.util.Hand;
+          import net.minecraft.util.hit.EntityHitResult;
+          import net.minecraft.util.hit.HitResult;
+          import net.minecraft.util.math.Box;
+          import net.minecraft.util.math.MathHelper;
+          import net.minecraft.util.math.Vec3d;
+
+          import java.util.Random;
+
+          /**
+           * TriggerBot. Бьёт цель под прицелом (прицел не двигает), когда удар перезарядился.
+           *
+           * Ротация LEGIT: порог перезарядки и задержка на каждую новую цель берутся случайно вокруг твоих настроек.
+           * Ротация AI: порог перезарядки и «время реакции» берутся из распределения твоих собственных ударов
+           *   (на какой перезарядке ты бьёшь и через сколько тиков после наведения кликаешь).
+           */
+          final class TriggerModule {
+              private TriggerModule() { }
+
+              static boolean enabled = false;
+              static Rotation rotation = Rotation.LEGIT;
+              static float range = 3.0f;          // 1.5..3.0 блока (дальше игра всё равно не даёт ударить)
+              static float charge = 1.0f;         // 0.5..1.0 (1.0 = бить в тот же тик, когда перезарядка полная)
+              static int jitter = 0;              // 0..6 тиков случайной задержки (LEGIT)
+              static int missChance = 0;          // 0..100% шанс намеренного промаха
+              static float aimError = 12.0f;      // максимальное случайное отклонение прицела в градусах
+              static boolean hitMobs = false;
+              static boolean skipShield = true;
+
+              // ===== Профиль AI =====
+              private static final int MIN_SAMPLES = 5;
+              static int samples = 0;
+              private static float meanCharge = 0.93f;
+              private static float sdCharge = 0.03f;
+              private static float meanReact = 3.0f;
+              private static float sdReact = 1.5f;
+
+              private static final Random RNG = new Random();
+
+              private static boolean prevAttack = false;
+              private static boolean restoreAimNextTick = false;
+              private static float savedYaw = 0.0f;
+              private static float savedPitch = 0.0f;
+              private static Entity curTarget = null;
+              private static int onTicks = 0;
+              private static int needTicks = 0;
+              private static float needCharge = 1.0f;
+
+              static void tick(MinecraftClient client) {
+                  ClientPlayerEntity player = client.player;
+                  if (player == null || client.world == null || client.interactionManager == null) {
+                      curTarget = null;
+                      onTicks = 0;
+                      restoreAimNextTick = false;
+                      return;
+                  }
+                  // Возвращаем исходный обзор на следующем тике после намеренного промаха.
+                  if (restoreAimNextTick) {
+                      player.setYaw(savedYaw);
+                      player.setPitch(savedPitch);
+                      restoreAimNextTick = false;
+                  }
+                  boolean atk = client.options.attackKey.isPressed();
+                  boolean edge = atk && !prevAttack;                   // твой собственный клик (наш удар идёт не через клавишу)
+                  prevAttack = atk;
+
+                  if (client.currentScreen != null || !player.isAlive() || player.isSpectator()) {
+                      curTarget = null;
+                      onTicks = 0;
+                      return;
+                  }
+                  Entity target = currentTarget(client);
+                  if (target == null) {
+                      curTarget = null;
+                      onTicks = 0;
+                      return;
+                  }
+                  if (target != curTarget) {
+                      curTarget = target;
+                      onTicks = 0;
+                      roll();
+                  }
+                  onTicks++;
+                  float cd = player.getAttackCooldownProgress(0.0f);
+                  if (edge && MirrorMod.learning) {
+                      learnAttack(cd, onTicks);
+                  }
+                  if (!enabled || player.isUsingItem() || reachDist(player, target) > range) {
+                      return;
+                  }
+                  if (onTicks < needTicks || cd < needCharge) {
+                      return;
+                  }
+                  if (missChance > 0 && RNG.nextInt(100) < missChance) {
+                      // Не отправляем атаку по сущности: делаем взмах с временным случайным
+                      // отклонением обзора, чтобы это выглядело как промах по воздуху.
+                      savedYaw = player.getYaw();
+                      savedPitch = player.getPitch();
+                      float yawOffset = (RNG.nextFloat() * 2.0f - 1.0f) * aimError;
+                      float pitchOffset = (RNG.nextFloat() * 2.0f - 1.0f) * aimError;
+                      player.setYaw(savedYaw + yawOffset);
+                      player.setPitch(MathHelper.clamp(savedPitch + pitchOffset, -90.0f, 90.0f));
+                      player.swingHand(Hand.MAIN_HAND);
+                      restoreAimNextTick = true;
+                      needTicks = 0;
+                      roll();
+                      return;
+                  }
+                  client.interactionManager.attackEntity(player, target);
+                  player.swingHand(Hand.MAIN_HAND);
+                  needTicks = 0;
+                  roll();
+              }
+
+              /** Новые случайные пороги для следующего удара. */
+              private static void roll() {
+                  if (rotation == Rotation.AI && samples >= MIN_SAMPLES) {
+                      needCharge = MathHelper.clamp((float) (meanCharge + RNG.nextGaussian() * sdCharge), 0.6f, 1.0f);
+                      needTicks = MathHelper.clamp(Math.round((float) (meanReact + RNG.nextGaussian() * sdReact)), 0, 12);
+                  } else if (jitter == 0 && charge >= 0.995f) {
+                      needCharge = 1.0f;                               // мгновенно: удар в тот же тик, когда перезарядка полная
+                      needTicks = 0;
+                  } else {
+                      needCharge = MathHelper.clamp(charge + (RNG.nextFloat() - 0.4f) * 0.04f, 0.5f, 1.0f);
+                      needTicks = jitter > 0 ? RNG.nextInt(jitter + 1) : 0;
+                  }
+              }
+
+              private static void learnAttack(float cd, int react) {
+                  if (cd < 0.5f) {
+                      return;                                          // спам-клики без перезарядки не учим
+                  }
+                  float alpha = samples < MIN_SAMPLES ? 1.0f / (samples + 1) : 0.10f;
+                  float dc = cd - meanCharge;
+                  meanCharge += dc * alpha;
+                  sdCharge = MathHelper.clamp((float) Math.sqrt(sdCharge * sdCharge + (dc * dc - sdCharge * sdCharge) * alpha), 0.01f, 0.08f);
+                  float r = Math.min(react, 15);
+                  float dr = r - meanReact;
+                  meanReact += dr * alpha;
+                  sdReact = MathHelper.clamp((float) Math.sqrt(sdReact * sdReact + (dr * dr - sdReact * sdReact) * alpha), 0.5f, 4.0f);
+                  samples++;
+                  Config.touch();
+              }
+
+              private static Entity currentTarget(MinecraftClient client) {
+                  HitResult hit = client.crosshairTarget;
+                  if (!(hit instanceof EntityHitResult entityHit) || hit.getType() != HitResult.Type.ENTITY) {
+                      return null;
+                  }
+                  Entity e = entityHit.getEntity();
+                  if (!(e instanceof LivingEntity living) || !living.isAlive() || living == client.player) {
+                      return null;
+                  }
+                  if (e instanceof PlayerEntity p) {
+                      if (p.isSpectator()) {
+                          return null;
+                      }
+                  } else if (!hitMobs) {
+                      return null;
+                  }
+                  if (skipShield && living.isBlocking()) {
+                      return null;
+                  }
+                  return e;
+              }
+
+              private static double reachDist(ClientPlayerEntity player, Entity e) {
+                  Vec3d eyes = player.getEyePos();
+                  Box b = e.getBoundingBox();
+                  Vec3d near = new Vec3d(MathHelper.clamp(eyes.x, b.minX, b.maxX),
+                          MathHelper.clamp(eyes.y, b.minY, b.maxY), MathHelper.clamp(eyes.z, b.minZ, b.maxZ));
+                  return eyes.distanceTo(near);
+              }
+
+              // ================= Сохранение =================
+
+              static void resetProfile() {
+                  samples = 0;
+                  meanCharge = 0.93f;
+                  sdCharge = 0.03f;
+                  meanReact = 3.0f;
+                  sdReact = 1.5f;
+                  Config.touch();
+              }
+
+              static void load() {
+                  rotation = Rotation.of(Config.s("trig.rotation", "LEGIT"), Rotation.LEGIT);
+                  range = MathHelper.clamp(Config.f("trig.range", 3.0f), 1.5f, 3.0f);
+                  charge = MathHelper.clamp(Config.f("trig.charge", 1.0f), 0.5f, 1.0f);
+                  jitter = MathHelper.clamp(Config.i("trig.jitter", 0), 0, 6);
+                  missChance = MathHelper.clamp(Config.i("trig.missChance", 0), 0, 100);
+                  aimError = MathHelper.clamp(Config.f("trig.aimError", 12.0f), 1.0f, 45.0f);
+                  hitMobs = Config.b("trig.mobs", false);
+                  skipShield = Config.b("trig.skipShield", true);
+                  samples = Config.i("trig.samples", 0);
+                  meanCharge = Config.f("trig.meanCharge", 0.93f);
+                  sdCharge = Config.f("trig.sdCharge", 0.03f);
+                  meanReact = Config.f("trig.meanReact", 3.0f);
+                  sdReact = Config.f("trig.sdReact", 1.5f);
+              }
+
+              static void store() {
+                  Config.put("trig.rotation", rotation.name());
+                  Config.put("trig.range", range);
+                  Config.put("trig.charge", charge);
+                  Config.put("trig.jitter", jitter);
+                  Config.put("trig.missChance", missChance);
+                  Config.put("trig.aimError", aimError);
+                  Config.put("trig.mobs", hitMobs);
+                  Config.put("trig.skipShield", skipShield);
+                  Config.put("trig.samples", samples);
+                  Config.put("trig.meanCharge", meanCharge);
+                  Config.put("trig.sdCharge", sdCharge);
+                  Config.put("trig.meanReact", meanReact);
+                  Config.put("trig.sdReact", sdReact);
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/AirModule.java <<'EOF'
+          package com.example.mirror;
+
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.network.ClientPlayerEntity;
+          import net.minecraft.util.math.Vec3d;
+
+          /**
+           * AirStack. Пока ты в воздухе, персонаж зависает (без гравитации) и ты спокойно можешь бить.
+           * Пробел — медленно вверх, Shift — медленно вниз. «Стоять на месте» гасит и горизонтальное движение.
+           * На земле, в воде/лаве, на лестнице и в транспорте мод ничего не делает.
+           */
+          final class AirModule {
+              private AirModule() { }
+
+              static boolean enabled = false;
+              static boolean freezeXZ = true;
+
+              private static boolean hovering = false;
+
+              static void tick(MinecraftClient client) {
+                  ClientPlayerEntity p = client.player;
+                  if (p == null || client.world == null) {
+                      hovering = false;
+                      return;
+                  }
+                  boolean can = enabled && client.currentScreen == null && p.isAlive()
+                          && !p.isOnGround() && !p.isTouchingWater() && !p.isInLava()
+                          && !p.isClimbing() && !p.hasVehicle() && !p.getAbilities().flying;
+                  if (can) {
+                      Vec3d v = p.getVelocity();
+                      double vy = 0.0;
+                      if (client.options.jumpKey.isPressed()) {
+                          vy = 0.2;
+                      } else if (client.options.sneakKey.isPressed()) {
+                          vy = -0.2;
+                      }
+                      p.setNoGravity(true);
+                      p.setVelocity(freezeXZ ? 0.0 : v.x, vy, freezeXZ ? 0.0 : v.z);
+                      hovering = true;
+                  } else if (hovering) {
+                      p.setNoGravity(false);
+                      hovering = false;
+                  }
+              }
+
+              static void load() {
+                  freezeXZ = Config.b("air.freeze", true);
+              }
+
+              static void store() {
+                  Config.put("air.freeze", freezeXZ);
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/InvisModule.java <<'EOF'
+          package com.example.mirror;
+
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.entity.effect.StatusEffects;
+          import net.minecraft.entity.player.PlayerEntity;
+          import net.minecraft.scoreboard.Scoreboard;
+          import net.minecraft.scoreboard.Team;
+          import net.minecraft.util.Formatting;
+
+          import java.util.ArrayList;
+          import java.util.HashSet;
+          import java.util.Set;
+          import java.util.UUID;
+
+          /**
+           * Видеть невидимок. У игроков с эффектом невидимости на твоём клиенте снимается флаг «невидим»,
+           * поэтому тело отображается как обычно, и они подсвечиваются контуром выбранного цвета
+           * (белый, синий, красный, фиолетовый). Только визуально, на сервер ничего не отправляется.
+           *
+           * Цвет контура берётся из цвета клиентской команды: для таких игроков создаётся локальная команда
+           * mirror_inv_N (если игрок не состоит в команде сервера). Это затрагивает только твой экран.
+           */
+          final class InvisModule {
+              private InvisModule() { }
+
+              static final String[] COLORS = {"Белый", "Синий", "Красный", "Фиолетовый"};
+              private static final Formatting[] FMT = {Formatting.WHITE, Formatting.BLUE, Formatting.RED, Formatting.LIGHT_PURPLE};
+              private static final String PREFIX = "mirror_inv_";
+
+              static boolean enabled = false;
+              static boolean tint = true;
+              static int colorIdx = 1;
+
+              private static final Set<UUID> tinted = new HashSet<>();
+
+              private static Team teamFor(Scoreboard sb) {
+                  int i = Math.max(0, Math.min(FMT.length - 1, colorIdx));
+                  String name = PREFIX + i;
+                  Team t = sb.getTeam(name);
+                  if (t == null) {
+                      t = sb.addTeam(name);
+                  }
+                  t.setColor(FMT[i]);
+                  return t;
+              }
+
+              private static void untint(MinecraftClient client, UUID id) {
+                  if (client.world == null) {
+                      return;
+                  }
+                  PlayerEntity p = client.world.getPlayerByUuid(id);
+                  if (p == null) {
+                      return;
+                  }
+                  p.setGlowing(false);
+                  Scoreboard sb = client.world.getScoreboard();
+                  Team cur = sb.getScoreHolderTeam(p.getNameForScoreboard());
+                  if (cur != null && cur.getName().startsWith(PREFIX)) {
+                      sb.removeScoreHolderFromTeam(p.getNameForScoreboard(), cur);
+                  }
+              }
+
+              private static void clearAll(MinecraftClient client) {
+                  for (UUID id : new ArrayList<>(tinted)) {
+                      untint(client, id);
+                  }
+                  tinted.clear();
+              }
+
+              static void tick(MinecraftClient client) {
+                  if (client.player == null || client.world == null) {
+                      tinted.clear();
+                      return;
+                  }
+                  if (!enabled) {
+                      if (!tinted.isEmpty()) {
+                          clearAll(client);
+                      }
+                      return;
+                  }
+                  Scoreboard sb = client.world.getScoreboard();
+                  Team team = tint ? teamFor(sb) : null;
+                  Set<UUID> now = new HashSet<>();
+                  for (PlayerEntity p : client.world.getPlayers()) {
+                      if (p == client.player) {
+                          continue;
+                      }
+                      boolean invis = p.isInvisible() || p.hasStatusEffect(StatusEffects.INVISIBILITY);
+                      if (p.isInvisible()) {
+                          p.setInvisible(false);
+                      }
+                      if (invis && team != null) {
+                          now.add(p.getUuid());
+                          p.setGlowing(true);
+                          String holder = p.getNameForScoreboard();
+                          Team cur = sb.getScoreHolderTeam(holder);
+                          if (cur == null || (cur != team && cur.getName().startsWith(PREFIX))) {
+                              sb.addScoreHolderToTeam(holder, team);
+                          }
+                      }
+                  }
+                  for (UUID id : new ArrayList<>(tinted)) {
+                      if (!now.contains(id)) {
+                          untint(client, id);
+                      }
+                  }
+                  tinted.clear();
+                  tinted.addAll(now);
+              }
+
+              static void load() {
+                  enabled = Config.b("invis.enabled", false);
+                  tint = Config.b("invis.tint", true);
+                  colorIdx = Math.max(0, Math.min(COLORS.length - 1, Config.i("invis.col", 1)));
+              }
+
+              static void store() {
+                  Config.put("invis.enabled", enabled);
+                  Config.put("invis.tint", tint);
+                  Config.put("invis.col", colorIdx);
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/EspModule.java <<'EOF'
+          package com.example.mirror;
+
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.font.TextRenderer;
+          import net.minecraft.client.gui.DrawContext;
+          import net.minecraft.client.render.Camera;
+          import net.minecraft.entity.Entity;
+          import net.minecraft.entity.player.PlayerEntity;
+          import net.minecraft.util.hit.EntityHitResult;
+          import net.minecraft.util.hit.HitResult;
+          import net.minecraft.util.math.MathHelper;
+          import net.minecraft.util.math.Vec3d;
+
+          /**
+           * Target ESP. Рисует на экране рамку и/или бегающее кольцо вокруг цели (по умолчанию только цель:
+           * тот, на кого наводится AimAssist, или на кого ты смотришь; можно включить «все игроки»).
+           * Цвет (R/G/B) и скорость анимации настраиваются в меню. Режимы цвета: статичный, пульс, радуга.
+           * Рисуется поверх экрана (2D-проекция), в игре от первого лица.
+           */
+          final class EspModule {
+              private EspModule() { }
+
+              static final String[] STYLES = {"Сюрикены", "Молния"};
+              static final String[] COLORS = {"Белый", "Синий", "Красный", "Фиолетовый"};
+              private static final int[] PALETTE = {0xFFFFFF, 0x2F6BFF, 0xFF2D2D, 0xA43CFF};
+
+              static boolean enabled = false;
+              static boolean allPlayers = false;
+              static int style = 0;          // 0 сюрикены, 1 молния
+              static int colorIdx = 0;       // 0 белый, 1 синий, 2 красный, 3 фиолетовый
+              static float speed = 1.0f;     // 0.2..5
+
+              private static float anim = 0.0f;  // плавное появление/исчезновение (для «Сюрикены»)
+              private static long lastNs = 0L;
+
+              private static double time() {
+                  return (System.currentTimeMillis() % 3_600_000L) / 1000.0;
+              }
+
+              /** Текущий RGB с учётом режима цвета и скорости анимации (без альфы). */
+              static int rgbNow() {
+                  return PALETTE[MathHelper.clamp(colorIdx, 0, PALETTE.length - 1)];
+              }
+
+              /** Альфа с учётом режима «пульс». */
+              static int alphaNow() {
+                  return 235;
+              }
+
+              static void render(DrawContext ctx, float tickProgress) {
+                  MinecraftClient mc = MinecraftClient.getInstance();
+                  if (!enabled || mc.player == null || mc.world == null || mc.options.hudHidden) {
+                      return;
+                  }
+                  if (!mc.options.getPerspective().isFirstPerson()) {
+                      return;
+                  }
+                  Camera cam = mc.gameRenderer.getCamera();
+                  Vec3d eye = cam.getCameraPos();
+                  double yaw = Math.toRadians(cam.getYaw());
+                  double pitch = Math.toRadians(cam.getPitch());
+                  double sy = Math.sin(yaw);
+                  double cy = Math.cos(yaw);
+                  double sp = Math.sin(pitch);
+                  double cp = Math.cos(pitch);
+                  // базис камеры: вперёд, вправо, вверх
+                  double fx = -sy * cp;
+                  double fy = -sp;
+                  double fz = cy * cp;
+                  double rx = -cy;
+                  double rz = -sy;
+                  double ux = -sy * sp;
+                  double uy = cp;
+                  double uz = cy * sp;
+
+                  int sw = ctx.getScaledWindowWidth();
+                  int sh = ctx.getScaledWindowHeight();
+                  double fov = Math.toRadians(mc.options.getFov().getValue());
+                  double scale = (sh / 2.0) / Math.tan(fov / 2.0);
+                  double[] proj = new double[3];
+
+                  int rgb = rgbNow();
+                  int a = alphaNow();
+                  int col = (a << 24) | rgb;
+                  int colSoft = (Math.max(40, a / 3) << 24) | rgb;
+                  TextRenderer tr = mc.textRenderer;
+                  double t = time();
+
+                  java.util.List<PlayerEntity> list = targets(mc);
+                  long nowNs = System.nanoTime();
+                  double dtSec = lastNs == 0L ? 0.0 : Math.min(0.1, (nowNs - lastNs) / 1.0e9);
+                  lastNs = nowNs;
+                  anim = MathHelper.clamp(anim + (float) ((list.isEmpty() ? -4.0 : 4.0) * dtSec), 0.0f, 1.0f);
+                  double[] basis = {fx, fy, fz, rx, rz, ux, uy, uz};
+
+                  for (PlayerEntity p : list) {
+                      Vec3d pos = p.getLerpedPos(tickProgress);
+                      double w = p.getWidth();
+                      double h = p.getHeight();
+
+                      if (style == 1) {
+                          drawLightning(ctx, p, pos, w, h, tickProgress, eye, basis, scale, sw, sh, rgb, t);
+                          continue;
+                      }
+                      if (style == 0) {
+                          drawShuriken(ctx, p, pos, w, h, tickProgress, eye, basis, scale, sw, sh, rgb, t);
+                          continue;
+                      }
+
+                  }
+              }
+
+              /** Сюрикены: 4 звезды крутятся вокруг цели, качаются по высоте; при ударе орбита сжимается, цвет уходит в красный. */
+              private static void drawShuriken(DrawContext ctx, PlayerEntity p, Vec3d pos, double w, double h, float tickProgress,
+                                               Vec3d eye, double[] cam, double scale, int sw, int sh, int rgb, double t) {
+                  if (anim <= 0.001f) {
+                      return;
+                  }
+                  double time = t * 2.5 * speed;
+                  double rot = time * 90.0;
+                  float hurt = MathHelper.clamp((p.hurtTime - (p.hurtTime != 0 ? tickProgress : 0.0f)) / 10.0f, 0.0f, 1.0f);
+                  double pulse = hurt > 0.0f ? -0.15 * hurt : Math.sin(time * 3.0) * 0.05;
+                  double radius = (w * 0.95 + pulse) * anim;
+                  int r = (rgb >> 16) & 255;
+                  int g = (rgb >> 8) & 255;
+                  int b = rgb & 255;
+                  int base = (r << 16) | (g << 8) | b;
+                  int al = alphaNow();
+                  int lineCol = (Math.max(8, (int) (al * anim)) << 24) | base;
+                  int fillCol = (Math.max(8, (int) (al * 0.38 * anim)) << 24) | base;
+                  double cy0 = pos.y + h * 0.5;
+                  double tip = 0.22 * anim;
+                  double wing = 0.16 * anim;
+                  double[][] v = new double[4][3];
+                  double[] o = new double[3];
+                  for (int i = 0; i < 4; i++) {
+                      double ang = Math.toRadians(rot + i * 90.0);
+                      double cx = pos.x + Math.cos(ang) * radius;
+                      double cy = cy0 + Math.sin(time * 2.0 + i) * 0.08;
+                      double cz = pos.z + Math.sin(ang) * radius;
+                      double dir = ang + Math.PI;
+                      double a1 = dir + 2.4;
+                      double a2 = dir - 2.4;
+                      double[][] pts = {
+                              {cx + Math.cos(dir) * tip, cy, cz + Math.sin(dir) * tip},                    // острие
+                              {cx + Math.cos(a1) * wing, cy + 0.10 * anim, cz + Math.sin(a1) * wing},      // верхнее крыло
+                              {cx - Math.cos(dir) * tip * 0.4, cy, cz - Math.sin(dir) * tip * 0.4},        // вырез
+                              {cx + Math.cos(a2) * wing, cy - 0.10 * anim, cz + Math.sin(a2) * wing}       // нижнее крыло
+                      };
+                      boolean ok = true;
+                      for (int k = 0; k < 4 && ok; k++) {
+                          if (project(pts[k][0] - eye.x, pts[k][1] - eye.y, pts[k][2] - eye.z,
+                                  cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], scale, sw, sh, o)) {
+                              v[k][0] = o[0];
+                              v[k][1] = o[1];
+                              v[k][2] = o[2];
+                          } else {
+                              ok = false;
+                          }
+                      }
+                      if (!ok) {
+                          continue;
+                      }
+                      int th = v[0][2] < 6.0 ? 2 : 1;
+                      fillTri(ctx, v[0][0], v[0][1], v[1][0], v[1][1], v[2][0], v[2][1], fillCol);
+                      fillTri(ctx, v[0][0], v[0][1], v[2][0], v[2][1], v[3][0], v[3][1], fillCol);
+                      line(ctx, v[0][0], v[0][1], v[1][0], v[1][1], lineCol, th);
+                      line(ctx, v[1][0], v[1][1], v[2][0], v[2][1], lineCol, th);
+                      line(ctx, v[2][0], v[2][1], v[3][0], v[3][1], lineCol, th);
+                      line(ctx, v[3][0], v[3][1], v[0][0], v[0][1], lineCol, th);
+                  }
+              }
+
+              // ===== Молния: 3 дуги вокруг цели, каждая дробится 3 раза с рваным смещением и боковыми ветками =====
+
+              private static float noise(int a, int b, int c) {
+                  int hash = a * 374761393 + b * 668265263 + c * 1274126177;
+                  hash = (hash ^ (hash >>> 13)) * 1274126177;
+                  hash ^= hash >>> 16;
+                  return (hash & 65535) / 32768.0f - 1.0f;
+              }
+
+              private static float smoothNoise(int a, int b, int cell, float t) {
+                  float from = noise(a, b, cell * 4);
+                  float to = noise(a, b, (cell + 1) * 4);
+                  float k = t * t * (3.0f - 2.0f * t);
+                  return from + (to - from) * k;
+              }
+
+              /** Рекурсивно режет отрезок пополам и сдвигает середину в сторону; складывает конечные отрезки в out. */
+              private static void bolt(java.util.List<double[]> out, double x1, double y1, double z1, double x2, double y2, double z2,
+                                       int depth, double wMul, double a1, double a2, int seed, int level, int cell, float frac) {
+                  double dx = x2 - x1;
+                  double dy = y2 - y1;
+                  double dz = z2 - z1;
+                  double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                  if (depth <= 0 || len < 1.0e-4) {
+                      out.add(new double[]{x1, y1, z1, x2, y2, z2, wMul, (a1 + a2) * 0.5});
+                      return;
+                  }
+                  double ux = dx / len;
+                  double uy = dy / len;
+                  double uz = dz / len;
+                  // вспомогательная ось: для почти вертикальных отрезков берём X, иначе Y
+                  double ax = Math.abs(uy) >= 0.9 ? 1.0 : 0.0;
+                  double ay = Math.abs(uy) >= 0.9 ? 0.0 : 1.0;
+                  double p1x = uy * 0.0 - uz * ay;
+                  double p1y = uz * ax - ux * 0.0;
+                  double p1z = ux * ay - uy * ax;
+                  double pl = Math.sqrt(p1x * p1x + p1y * p1y + p1z * p1z);
+                  if (pl < 1.0e-6) {
+                      pl = 1.0;
+                  }
+                  p1x /= pl;
+                  p1y /= pl;
+                  p1z /= pl;
+                  double p2x = uy * p1z - uz * p1y;
+                  double p2y = uz * p1x - ux * p1z;
+                  double p2z = ux * p1y - uy * p1x;
+                  double h1 = smoothNoise(seed, 0, cell, frac);
+                  double h2 = smoothNoise(seed, 1, cell, frac);
+                  double k = len * 0.3;
+                  double mx = (x1 + x2) * 0.5 + (p1x * h1 + p2x * h2) * k;
+                  double my = (y1 + y2) * 0.5 + (p1y * h1 + p2y * h2) * k;
+                  double mz = (z1 + z2) * 0.5 + (p1z * h1 + p2z * h2) * k;
+                  double am = (a1 + a2) * 0.5;
+                  bolt(out, x1, y1, z1, mx, my, mz, depth - 1, wMul, a1, am, seed * 2 + 7, level, cell, frac);
+                  bolt(out, mx, my, mz, x2, y2, z2, depth - 1, wMul, am, a2, seed * 2 + 9, level, cell, frac);
+                  if (level < 2 && depth >= 2 && smoothNoise(seed, 2, cell, frac) > 0.45f) {
+                      double b1 = smoothNoise(seed, 3, cell, frac);
+                      double b2 = smoothNoise(seed, 4, cell, frac);
+                      double bx = ux * 0.4 + p1x * b1 + p2x * b2;
+                      double by = uy * 0.4 + p1y * b1 + p2y * b2;
+                      double bz = uz * 0.4 + p1z * b1 + p2z * b2;
+                      double bl = Math.sqrt(bx * bx + by * by + bz * bz);
+                      if (bl < 1.0e-6) {
+                          bl = 1.0;
+                      }
+                      double reach = len * 0.75;
+                      bolt(out, mx, my, mz, mx + bx / bl * reach, my + by / bl * reach, mz + bz / bl * reach,
+                              Math.min(depth - 1, 2), wMul * 0.6, am * 0.7, 0.0, seed * 3 + 13, level + 1, cell, frac);
+                  }
+              }
+
+              private static void drawLightning(DrawContext ctx, PlayerEntity p, Vec3d pos, double w, double h, float tickProgress,
+                                                Vec3d eye, double[] cam, double scale, int sw, int sh, int rgb, double t) {
+                  if (anim <= 0.01f) {
+                      return;
+                  }
+                  double time = t * speed;
+                  float hurt = Math.max(0.0f, p.hurtTime - tickProgress);
+                  float flash = (float) Math.sin(hurt * (Math.PI / 10.0)) * 0.5f;
+                  int base = rgb & 0xFFFFFF;
+                  double alphaBase = alphaNow() / 255.0 * anim;
+
+                  double radius = w * 0.75 + 0.16;
+                  int cell = (int) (time * 6.0);
+                  float frac = (float) (time * 6.0 - cell);
+                  java.util.List<double[]> segs = new java.util.ArrayList<>();
+                  double[] o1 = new double[3];
+                  double[] o2 = new double[3];
+
+                  for (int bolt = 0; bolt < 3; bolt++) {
+                      double phase = time * 1.3 + bolt / 3.0;
+                      int flashCell = (int) Math.floor(phase);
+                      double flashFrac = phase - flashCell;
+                      double fadeIn = MathHelper.clamp(flashFrac / 0.08, 0.0, 1.0);
+                      double fadeOut = 1.0 - MathHelper.clamp((flashFrac - 0.42) / 0.3, 0.0, 1.0);
+                      double intensity = fadeIn * fadeOut * MathHelper.clamp(0.55 + 0.45 * noise(bolt, 900, cell * 4), 0.0, 1.0);
+                      if (intensity <= 0.01) {
+                          continue;
+                      }
+                      double bob = h * 0.16 * Math.sin(time * 1.7 + bolt * 2.1);
+                      double baseAngle = noise(bolt, 11, flashCell) * Math.PI;
+                      double arc = 0.6 + 0.5 * Math.abs(noise(bolt, 12, flashCell));
+                      double arcDir = noise(bolt, 13, flashCell) >= 0.0f ? 1.0 : -1.0;
+                      double startY = h * (0.85 + 0.05 * noise(bolt, 14, flashCell));
+                      double drop = h * 0.67;
+                      double bRad = radius * (1.0 + 0.12 * noise(bolt, 15, flashCell));
+                      double scroll = time * 0.9;
+
+                      double px = 0;
+                      double py = 0;
+                      double pz = 0;
+                      segs.clear();
+                      for (int pt = 0; pt <= 3; pt++) {
+                          double k = pt / 3.0;
+                          double ang = baseAngle + scroll + arcDir * arc * Math.PI * 2.0 * k;
+                          double x = Math.cos(ang) * bRad;
+                          double z = Math.sin(ang) * bRad;
+                          double y = startY - drop * k + bob;
+                          if (pt > 0) {
+                              int seed = ((bolt * 131 + pt) * 17 + flashCell * 101) | 1;
+                              bolt(segs, px, py, pz, x, y, z, 3, 1.0, 1.0, 1.0, seed, 0, cell, frac);
+                          }
+                          px = x;
+                          py = y;
+                          pz = z;
+                      }
+                      // сначала широкое тусклое свечение, потом яркое ядро
+                      for (int pass = 0; pass < 2; pass++) {
+                          for (double[] sg : segs) {
+                              if (!project(pos.x + sg[0] - eye.x, pos.y + sg[1] - eye.y, pos.z + sg[2] - eye.z,
+                                      cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], scale, sw, sh, o1)
+                                      || !project(pos.x + sg[3] - eye.x, pos.y + sg[4] - eye.y, pos.z + sg[5] - eye.z,
+                                      cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], scale, sw, sh, o2)) {
+                                  continue;
+                              }
+                              double al = Math.min(1.0, intensity * sg[7]) * alphaBase;
+                              if (pass == 0) {
+                                  int th = Math.max(2, (int) Math.round(4.0 * sg[6] * intensity));
+                                  int ca = Math.max(8, (int) (al * 0.35 * 255));
+                                  line(ctx, o1[0], o1[1], o2[0], o2[1], (ca << 24) | base, th);
+                              } else {
+                                  int th = o1[2] < 8.0 && sg[6] > 0.9 ? 2 : 1;
+                                  int ca = Math.max(8, (int) (al * 255));
+                                  line(ctx, o1[0], o1[1], o2[0], o2[1], (ca << 24) | base, th);
+                              }
+                          }
+                      }
+                  }
+              }
+
+              /** Масштаб GUI: сколько физических пикселей в одном «пикселе» интерфейса. */
+              private static double guiScale() {
+                  return Math.max(1.0, MinecraftClient.getInstance().getWindow().getScaleFactor());
+              }
+
+              /** Линия: повёрнутый тонкий прямоугольник в физических пикселях, без ступенек крупных пикселей GUI. */
+              private static void line(DrawContext ctx, double x1, double y1, double x2, double y2, int color, int th) {
+                  double gs = guiScale();
+                  double dx = (x2 - x1) * gs;
+                  double dy = (y2 - y1) * gs;
+                  double len = Math.sqrt(dx * dx + dy * dy);
+                  if (len < 0.01 || len > 6000.0) {
+                      return;
+                  }
+                  int t = Math.max(1, (int) Math.round(th * gs * 0.5));
+                  int lo = t / 2;
+                  var m = ctx.getMatrices();
+                  m.pushMatrix();
+                  m.scale((float) (1.0 / gs), (float) (1.0 / gs));
+                  m.translate((float) (x1 * gs), (float) (y1 * gs));
+                  m.rotate((float) Math.atan2(dy, dx));
+                  ctx.fill(-lo, -lo, (int) Math.ceil(len) + lo, t - lo, color);
+                  m.popMatrix();
+              }
+
+              /** Заливка треугольника полосами в физических пикселях. */
+              private static void fillTri(DrawContext ctx, double x1, double y1, double x2, double y2, double x3, double y3, int color) {
+                  double gs = guiScale();
+                  double[] xs = {x1 * gs, x2 * gs, x3 * gs};
+                  double[] ys = {y1 * gs, y2 * gs, y3 * gs};
+                  int top = (int) Math.floor(Math.min(ys[0], Math.min(ys[1], ys[2])));
+                  int bot = (int) Math.ceil(Math.max(ys[0], Math.max(ys[1], ys[2])));
+                  if (bot - top > 2400) {
+                      return;
+                  }
+                  var m = ctx.getMatrices();
+                  m.pushMatrix();
+                  m.scale((float) (1.0 / gs), (float) (1.0 / gs));
+                  for (int y = top; y <= bot; y++) {
+                      double yy = y + 0.5;
+                      double lo = 1.0e9;
+                      double hi = -1.0e9;
+                      for (int e = 0; e < 3; e++) {
+                          int f = (e + 1) % 3;
+                          double ya = ys[e];
+                          double yb = ys[f];
+                          if (yy < Math.min(ya, yb) || yy >= Math.max(ya, yb)) {
+                              continue;
+                          }
+                          double x = xs[e] + (yy - ya) / (yb - ya) * (xs[f] - xs[e]);
+                          lo = Math.min(lo, x);
+                          hi = Math.max(hi, x);
+                      }
+                      if (hi >= lo) {
+                          int xa = (int) Math.floor(lo);
+                          ctx.fill(xa, y, Math.max(xa + 1, (int) Math.ceil(hi)), y + 1, color);
+                      }
+                  }
+                  m.popMatrix();
+              }
+
+              private static boolean project(double dx, double dy, double dz, double fx, double fy, double fz,
+                                             double rx, double rz, double ux, double uy, double uz,
+                                             double scale, int sw, int sh, double[] out) {
+                  double z = dx * fx + dy * fy + dz * fz;
+                  if (z < 0.1) {
+                      return false;
+                  }
+                  double x = dx * rx + dz * rz;
+                  double y = dx * ux + dy * uy + dz * uz;
+                  out[0] = sw / 2.0 + x / z * scale;
+                  out[1] = sh / 2.0 - y / z * scale;
+                  out[2] = z;
+                  return true;
+              }
+
+              private static java.util.List<PlayerEntity> targets(MinecraftClient mc) {
+                  java.util.List<PlayerEntity> list = new java.util.ArrayList<>();
+                  if (allPlayers) {
+                      for (PlayerEntity p : mc.world.getPlayers()) {
+                          if (p != mc.player && p.isAlive() && !p.isSpectator()
+                                  && p.squaredDistanceTo(mc.player) < 64.0 * 64.0) {
+                              list.add(p);
+                          }
+                      }
+                      return list;
+                  }
+                  PlayerEntity t = AimModule.target();
+                  if (t == null && mc.crosshairTarget instanceof EntityHitResult hit
+                          && mc.crosshairTarget.getType() == HitResult.Type.ENTITY) {
+                      Entity e = hit.getEntity();
+                      if (e instanceof PlayerEntity p && p != mc.player && p.isAlive()) {
+                          t = p;
+                      }
+                  }
+                  if (t != null) {
+                      list.add(t);
+                  }
+                  return list;
+              }
+
+              static void load() {
+                  enabled = Config.b("esp.enabled", false);
+                  allPlayers = Config.b("esp.all", false);
+                  style = MathHelper.clamp(Config.i("esp.style2", 0), 0, STYLES.length - 1);
+                  colorIdx = MathHelper.clamp(Config.i("esp.col", 0), 0, COLORS.length - 1);
+                  speed = MathHelper.clamp(Config.f("esp.speed", 1.0f), 0.2f, 5.0f);
+              }
+
+              static void store() {
+                  Config.put("esp.enabled", enabled);
+                  Config.put("esp.all", allPlayers);
+                  Config.put("esp.style2", style);
+                  Config.put("esp.col", colorIdx);
+                  Config.put("esp.speed", speed);
+              }
+          }
+          EOF
+          cat > src/main/java/com/example/mirror/PotModule.java <<'EOF'
+          package com.example.mirror;
+
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.network.ClientPlayerEntity;
+          import net.minecraft.component.DataComponentTypes;
+          import net.minecraft.component.type.PotionContentsComponent;
+          import net.minecraft.entity.effect.StatusEffect;
+          import net.minecraft.entity.effect.StatusEffectInstance;
+          import net.minecraft.entity.effect.StatusEffects;
+          import net.minecraft.item.ItemStack;
+          import net.minecraft.item.Items;
+          import net.minecraft.registry.entry.RegistryEntry;
+          import net.minecraft.screen.slot.SlotActionType;
+          import net.minecraft.text.Text;
+          import net.minecraft.util.Hand;
+          import net.minecraft.util.math.MathHelper;
+
+          /**
+           * AutoPot. Следит за эффектами и сам кидает взрывные зелья себе под ноги:
+           *   1) Сила / Скорость / Огнестойкость — когда до конца эффекта остаётся BUFF_SECONDS секунд (или эффекта нет);
+           *   2) Исцеление — когда HP <= HEAL_HEARTS сердец (смотрит вниз и кидает под себя);
+           *      Камера опускается и возвращается быстро, но плавно (кривая разгона/торможения, без рывков).
+           *      Несколько баффов подряд кидаются «цепочкой» без подъёма камеры между ними.
+           *   3) Если зелья лежат в инвентаре — временно ставит их в слоты 7/8/9 хотбара, кидает
+           *      и возвращает на место те вещи, что там были.
+           *
+           * Вкл/выкл: G (или переключатель в меню). Хил и бафф настраиваются ползунками.
+           */
+          final class PotModule {
+
+              private enum Kind { HEAL, STRENGTH, SPEED, FIRE }
+
+              private enum Phase { IDLE, AIM, RETURN }
+
+              // ===== Настройки (меняются командами) =====
+              static double healHearts = 4.0;   // кидаем исцеление, когда HP <= этого числа сердец
+              static int buffSeconds = 10;      // обновляем бафф, когда осталось <= этого числа секунд
+
+              private static final int HEAL_COOLDOWN = 10;   // тиков между исцелениями
+              private static final int BUFF_COOLDOWN = 40;   // тиков между повторными бросками одного баффа
+              private static final int CHECK_PERIOD = 1;     // как часто проверять баффы (тики): каждый тик — реакция мгновенная
+
+              // Быстрая и плавная камера: короткий наклон по кривой разгона/торможения.
+              private static final java.util.Random RNG = new java.util.Random();
+
+              static boolean enabled = false;
+
+              private static Phase phase = Phase.IDLE;
+              private static int phaseTicks = 0;
+              private static Kind job = null;
+              private static int throwSlot = -1;
+              private static int swapSrc = -1;    // откуда брали зелье в инвентаре (-1 — зелье уже было в хотбаре)
+              private static int swapTmp = -1;    // слот хотбара (0..8), куда временно положили зелье
+              private static int savedSlot = -1;
+              private static float savedPitch = 0.0f;
+              private static float savedPitchBackup = 0.0f;
+              private static float aimStart = 0.0f;
+              private static float aimTarget = 90.0f;
+              private static int aimDur = 8;
+              private static int aimDelay = 0;
+              private static int holdLeft = -1;
+              private static float moveFrom = 0.0f;
+              private static float moveTo = 0.0f;
+              private static int moveDur = 7;
+              private static final int[] cooldown = new int[Kind.values().length];
+              private static int checkTimer = 0;
+              private static int statusTimer = 0;
+
+              // ================= Основной цикл =================
+
+              static void tick(MinecraftClient client) {
+                  for (int i = 0; i < cooldown.length; i++) {
+                      if (cooldown[i] > 0) {
+                          cooldown[i]--;
+                      }
+                  }
+
+                  ClientPlayerEntity player = client.player;
+         
